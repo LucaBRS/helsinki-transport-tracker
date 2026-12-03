@@ -62,7 +62,7 @@ Script: `explore_hsl.py` (stops by itself after `MAX_MESSAGES`, writes to `sampl
 
 - One event per second, no gaps (66 consecutive seconds).
 - Every event arrived **4 times**, identical. I don't know why yet: the script has a single
-  `subscribe` and a single process. Open question, handled by deduplicating in step 04.
+  `subscribe` and a single process. Open question, handled by deduplicating in step 04A.
 - Latency of the first copy: about 0.15-0.35 seconds.
 - `stop` is `null` while the tram is moving and gets a value when it stops. `drst` goes to 1
   when the doors open.

@@ -310,7 +310,7 @@ The unreadable text with control characters is the binary form of the same recor
 
 In the `consumer_1_just_read_first_10.py` output, offsets 0-3 have the same key, the same speed (6.19) and `received_at` values less than 1 ms apart. So these are not retries after an error: they arrive together.
 
-Hypothesis (not verified yet): HSL publishes the same event on several MQTT topics, and our subscription with `#` receives all of them. We do not see the difference because we do not look at the MQTT topic, but the envelope has it (`mqtt_topic`). Test: add `"| topic", envelope["mqtt_topic"],` to the print in `consumer_1_just_read_first_10.py`. If the 4 copies have different topics, that is the cause (to handle in silver, step 04); if they have the same topic, the hypothesis is wrong.
+Hypothesis (not verified yet): HSL publishes the same event on several MQTT topics, and our subscription with `#` receives all of them. We do not see the difference because we do not look at the MQTT topic, but the envelope has it (`mqtt_topic`). Test: add `"| topic", envelope["mqtt_topic"],` to the print in `consumer_1_just_read_first_10.py`. If the 4 copies have different topics, that is the cause (to handle in silver, step 04A); if they have the same topic, the hypothesis is wrong.
 
 **Result of the test (2026-11-18, offsets 905-954, `tsi` and `mqtt_topic` added to the print):**
 
@@ -320,7 +320,7 @@ Hypothesis (not verified yet): HSL publishes the same event on several MQTT topi
 - All 50 messages have the same `tsi`: every tram sends its position at the same second, so one second of data holds every tram 4 times.
 - `received_at` less than 1 ms apart proves little: paho-mqtt hands over a whole network packet at once.
 
-Conclusion: HSL delivers each event 4 times, on the same topic. The exact cause on the HSL side is unknown, but it is outside our code. The plan does not change: bronze keeps the duplicates, silver removes them on `(oper, veh, tsi)` (step 04).
+Conclusion: HSL delivers each event 4 times, on the same topic. The exact cause on the HSL side is unknown, but it is outside our code. The plan does not change: bronze keeps the duplicates, silver removes them on `(oper, veh, tsi)` (step 04A).
 
 ### Q27. Is `messages.json` created automatically by Redpanda?
 
@@ -338,3 +338,72 @@ Right. `docker-compose.yml` only starts Redpanda and the console; the topic was 
 `rpk topic create hsl.tram.positions -p 1 -c retention.ms=604800000` (`step-03-commands.md`). Proof: `rpk topic describe -c` shows `retention.ms` as `DYNAMIC_TOPIC_CONFIG`, a value set explicitly.
 
 But Redpanda **can** create topics by itself: `--mode dev-container` turns on `auto_create_topics_enabled = true`, so a producer writing to a missing topic creates it silently with default settings. A typo in a topic name gives a new empty topic, not an error; in production this setting is usually turned off. `producer.py` is protected because it checks the topic list at startup and exits if the topic is missing. `consumer.py` must do the same check for `hsl.tram.positions.dead`.
+
+### Q30. Is a folder of Parquet files the best way to manage bronze? Can dbt read all the files at once?
+
+**dbt can read them in bulk.** With dbt-duckdb (step 04A) one glob reads every file in one query:
+
+```sql
+select * from read_parquet('data/bronze/**/*.parquet', hive_partitioning = true)
+```
+
+- `**/*.parquet` takes every file in every `date=.../hour=...` folder. The `.tmp` files do not match the
+  pattern: this is why the atomic write (.tmp, then rename) matters.
+- `hive_partitioning = true` turns the folder names into columns (`date`, `hour`). A filter such as
+  `where date = '2026-11-19'` makes DuckDB skip the other folders without opening them (partition pruning).
+
+**Is it the best way?** It is the classic, standard base of a data lake (Hive-style partitioned Parquet), and the
+right one to learn first. It has two known limits:
+
+1. **Small files.** About one file every 7 seconds means thousands of tiny files per day. Readers pay a cost per
+   file opened; real-world targets are files of 100 MB or more. Fixes: bigger batches (more latency) or
+   compaction, a job that merges the small files of an hour into one (planned in step 05).
+2. **No table on top.** A folder of files has no transactions, no history and no official list of "which files
+   belong to the table"; the .tmp/rename trick is a hand-made substitute. Table formats such as **Delta Lake**
+   and **Apache Iceberg** add a transaction log next to the same Parquet files: atomic commits, compaction
+   (`OPTIMIZE`), time travel, schema evolution. Fabric OneLake and Databricks store tables as Delta, so in
+   step 06 bronze becomes a Delta table. Writing plain Parquet by hand first shows exactly what Delta adds.
+
+### Q31. Why does `group_by_partition` build groups of rows per folder? Isn't it simpler to check if the folder already exists and write?
+
+First, "group" here has nothing to do with the Kafka consumer group (`group.id`): it is just a Python dictionary
+`folder -> list of rows`, the "piles on the table", one pile per archive shelf.
+
+The problem is not the folder, it is the **file**. A Parquet file cannot grow (C2 of step 02): it is written in one
+go and then closed, rows cannot be appended later. So all the rows that go into the same folder must be **together
+in memory before writing**, to become one file. Checking if the folder exists answers a different question
+("is there a shelf?"), which `folder.mkdir(parents=True, exist_ok=True)` already handles in `write_batch`.
+
+Without grouping, writing row by row, the only options would be:
+- one file per row: 500 files of 1 row per batch (the small files problem, much worse);
+- re-open the existing file, read it, add the row, rewrite it: slow, and no longer an atomic write of a closed file.
+
+With grouping, the batch 7 of the part 3 test (rows from 2026-11-18 14:xx and 2026-11-19 16:xx) becomes exactly
+two files, one per folder.
+
+### Q32. We use `print()` for the logs. Is `print()` fine in pre-production / production, or is something else needed?
+
+`print()` is fine for learning, not for production. In production the standard is Python's `logging` module
+(standard library), and the logs go to **standard output**, where the platform collects them.
+
+What `print()` is missing:
+
+| Need | `print()` | `logging` |
+|---|---|---|
+| When did it happen? | no time | timestamp on every line |
+| How serious is it? | all lines are equal | levels: DEBUG, INFO, WARNING, ERROR, CRITICAL |
+| Which part of the code? | unknown | logger name (`consumer`, `dead_letters`, ...) |
+| Less or more detail without changing code | no | change the level in the config (INFO in prod, DEBUG while investigating) |
+| Errors with the full traceback | by hand | `logger.exception(...)` |
+| Machine-readable lines | no | a formatter can write one JSON object per line (structured logs) |
+
+Where the logs go: the program does **not** manage log files. It writes to standard output and the platform
+(Docker, Kubernetes, Azure / Fabric monitoring, ...) collects, keeps and indexes them ("logs are a stream of
+events", 12-factor app). Analogy: the program speaks; recording and archiving is the job of the room's microphone.
+
+Logs are not alerts: a WARNING line about an empty window is only a fact written down. Somebody (step 05:
+freshness alert, lag alert, DLQ alert) must watch the metrics and decide. Counters such as "dead letters per hour"
+are better as **metrics** than as lines to count.
+
+In this project (decided 2026-12-03): `print()` stays through step 04B (one concept at a time); `logging`,
+structured logs and alerts arrive together in step 05.

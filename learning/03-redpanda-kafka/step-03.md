@@ -166,6 +166,39 @@ The fix is a **dead letter queue**: a separate topic, something like `hsl.tram.p
 
 Benefits: a trace of what went wrong, the main flow is never blocked, and the messages can be replayed once the cause is fixed. An analogy: a post office puts a letter with an unreadable address in a "problem letters" box, instead of throwing it away or letting it block the conveyor belt.
 
+### L7. Writing bronze: one batch, one file per folder
+
+> **Key idea: a Parquet file cannot grow** (C2 of step 02). It is written in one go and closed; rows can never be
+> appended later. So all the rows that belong in the same folder must be **collected in memory first** and then
+> written together as **one** file.
+
+Bronze is partitioned by arrival time: `data/bronze/date=YYYY-MM-DD/hour=HH/`. One batch of 500 messages can touch
+more than one folder. In the part 3 test, one batch held messages received on 2026-11-18 at 14:xx and on
+2026-11-19 at 16:xx (two producer runs, one after the other in the log).
+
+So before writing, the consumer splits the batch by folder (`group_by_partition`), then writes one file per folder:
+
+```
+batch (500 rows)
+   ├── received_at 2026-11-18 14:xx  ->  date=2026-11-18/hour=14/p0-o...-o....parquet
+   └── received_at 2026-11-19 16:xx  ->  date=2026-11-19/hour=16/p0-o...-o....parquet
+```
+
+Analogy: the warehouse worker empties the box on the table, makes **one pile per archive shelf**, and puts each
+pile into a new, closed folder. He does not walk to the archive with one sheet at a time.
+
+Why "check if the folder exists, then write the row" does not work (Q31):
+
+| alternative | result |
+|---|---|
+| one file per row | 500 files of 1 row per batch: the small files problem, much worse |
+| re-open the file, add the row, rewrite it | slow, and no longer an atomic write of a closed file |
+
+Two notes:
+- Whether the folder exists is a different question ("is there a shelf?"), already handled by
+  `mkdir(parents=True, exist_ok=True)`.
+- "group" in `group_by_partition` is just a Python dictionary `folder -> rows`, **not** the Kafka consumer group.
+
 ### The whole of step 3 in one picture
 
 ```
@@ -202,7 +235,7 @@ Redpanda never fetches data by itself: the topic fills only while `producer.py` 
 
 **Everything by hand, on purpose.** In this step the infrastructure is set up manually: `docker compose up`,
 `rpk topic create` for each topic, settings typed on the command line. The goal is to understand *why*
-each piece exists and what each option does (partitions, retention, groups). Automation comes in step 04,
+each piece exists and what each option does (partitions, retention, groups). Automation comes in step 04B,
 which starts again from scratch with a local IaC script: you can only automate well what you have done by hand.
 
 **Prerequisite:** Docker installed (check with `docker --version`). *Status: done, Docker Desktop works and Redpanda runs.*
@@ -212,6 +245,19 @@ Planned in three small pieces, each tested before the next (to be refined when w
 1. `docker-compose.yml` that starts Redpanda and its web console.
 2. Producer: MQTT in, Redpanda topic out, with the vehicle number as the key.
 3. Consumer: the batching, schema, partitioning and atomic write from step 02, reading from the topic, committing after writing, and sending bad messages to the DLQ.
+
+**The consumer, built in numbered snapshots.** Each part is its own runnable file, named by what it does; the
+number is the order of creation. Each file is the previous one plus one new concept. In the code, new lines and
+sections are marked `NEW in part N` (or `CHANGED in part N`), so searching for "NEW in part 4" shows only what
+part 4 added. The final `consumer.py` is part 5 with the real group (`parquet-writer`) and folder (`data/bronze/`).
+
+| File | New concept (marked `NEW in part N`) | Group | Writes / commits |
+|---|---|---|---|
+| `consumer_1_just_read_first_10.py` | subscribe, `poll()`, the pieces of a message (key, value, partition, offset) | `debug-reader` | no / no |
+| `consumer_2_just_test_broken_msg.py` | startup topic check, `BRONZE_SCHEMA`, `parse_message` (bad envelope / schema mismatch), hand-made broken examples | (never reads) | no / no |
+| `consumer_3_just_poll_and_buffer.py` | the poll loop, the buffer, batch due at 500 rows or 60 s (`time.monotonic()`), WARNING on an empty window | `debug-poll-buffer` | no / no |
+| `consumer_4_just_write_and_commit.py` | one file per date/hour folder, atomic write, offset file names, dead letters with headers, order write -> flush -> commit | `debug-write-commit` | yes / yes |
+| `consumer_5_just_clean_shutdown.py` | clean Ctrl+C (last batch written and committed), explicit commit of the last HANDLED offset | `debug-clean-shutdown` | yes / yes |
 
 Things to verify once it runs:
 
@@ -225,7 +271,7 @@ Things to verify once it runs:
 - Theory: done.
 - `docker-compose.yml` (Redpanda + console): done, running.
 - `producer.py` (MQTT to Redpanda, key = operator/vehicle, async produce, flush at exit): done, run on my PC and it works.
-- Consumer (Redpanda to Parquet, commit after writing, dead letter topic): to do.
+- Consumer: parts 1-4 done and run on my PC (see the table above); part 5 written, to test; then `consumer.py`.
 
 Commands to repeat the tests: `step-03-commands.md`. Questions and answers: `step-03-questions.md`. Thread diagram: `threads.png`.
 

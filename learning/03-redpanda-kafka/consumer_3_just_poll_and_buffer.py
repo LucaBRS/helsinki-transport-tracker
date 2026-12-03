@@ -13,6 +13,8 @@ What it does NOT do yet (parts 4-5, in consumer.py):
 
 It uses its own group id, so it never touches the bookmark of the real consumer.
 
+New code compared to consumer_2_just_test_broken_msg.py is marked with "NEW in part 3".
+
 Run:   uv run learning/03-redpanda-kafka/consumer_3_just_poll_and_buffer.py
 Stop:  Ctrl+C
 Needs: Redpanda running and both topics created.
@@ -20,7 +22,7 @@ Needs: Redpanda running and both topics created.
 
 import json
 import sys
-import time
+import time                             # NEW in part 3
 from datetime import datetime
 
 import pyarrow as pa
@@ -37,7 +39,7 @@ DEAD_TOPIC = "hsl.tram.positions.dead"
 
 # NOT "parquet-writer": this script never commits, and if it joined the real
 # consumer's group the two would have to share (and fight over) the partition.
-GROUP_ID = "debug-poll-buffer"
+GROUP_ID = "debug-poll-buffer"          # CHANGED in part 3
 
 # A batch is due when the first of these two limits is reached.
 # Analogy: the box leaves when it is FULL, or when the TRUCK passes, whichever comes first.
@@ -45,7 +47,7 @@ BATCH_MAX_MESSAGES = 500
 BATCH_MAX_SECONDS = 60
 
 # How long one poll() waits for a message before giving up and returning None.
-POLL_TIMEOUT_SECONDS = 1.0
+POLL_TIMEOUT_SECONDS = 1.0              # NEW in part 3
 
 # Topics this script needs. It only CHECKS that they exist: creating them is setup
 # (step-03-commands.md, section 2).
@@ -147,7 +149,7 @@ def parse_message(value, key_bytes, partition, offset):
 
 
 # ----------------------------------------------------------------------------
-# 5. The batch: is it due? what would we write?
+# 5. The batch: is it due? what would we write?  [NEW in part 3]
 # ----------------------------------------------------------------------------
 
 def batch_is_due(buffer, batch_started):
@@ -185,7 +187,7 @@ def report_batch(buffer, broken):
 
 
 # ----------------------------------------------------------------------------
-# 6. The loop
+# 6. The loop  [NEW in part 3]
 # ----------------------------------------------------------------------------
 
 def handle_message(msg, buffer):
@@ -238,11 +240,11 @@ def main():
 
         # Join the group and ask for the topic. Redpanda assigns the partition (rebalance):
         # it can take a few seconds before the first message arrives. That is normal.
-        consumer.subscribe([SOURCE_TOPIC])
+        consumer.subscribe([SOURCE_TOPIC])            # NEW in part 3
         print("Subscribed to", SOURCE_TOPIC, "- waiting for the partition... (Ctrl+C to stop)")
 
-        run_loop(consumer)
-    except KeyboardInterrupt:
+        run_loop(consumer)                            # NEW in part 3
+    except KeyboardInterrupt:                         # NEW in part 3
         # Part 5 will write the last batch here. For now the buffer is simply lost.
         print("Stopped by Ctrl+C. The rows in the buffer were NOT written (no writing in this script).")
     finally:

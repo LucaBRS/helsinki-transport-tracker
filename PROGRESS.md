@@ -1,11 +1,12 @@
 # PROGRESS
 
-Last updated: 2026-11-19.
+Last updated: 2026-12-03.
 
 ## Where we are
 
-Step 03 in progress: producer works, `consumer.py` parts 1-2 written and tested by Luca (raw bronze design).
-Next concrete step: part 4 (write Parquet -> flush dead letters -> commit), theory first.
+Step 03 in progress: producer works, consumer parts 1-5 written and tested by Luca (raw bronze design).
+Final `consumer.py` runs and its bookmark is correct (LAG 0). Next concrete step: the failure tests
+(next steps, point 4), with the producer on.
 
 ## Steps
 
@@ -14,14 +15,16 @@ Next concrete step: part 4 (write Parquet -> flush dead letters -> commit), theo
 | 01 MQTT connection | `learning/01-mqtt-connessione/` | done (explore_hsl.py, explore_two_routes.py, notes and questions) |
 | 02 Parquet micro-batch | `learning/02-parquet-microbatch/` | done; typed bronze **kept on purpose** as a learning exercise (note at the top of `step-02.md`); exercises 4-7 deferred |
 | 03 Redpanda / Kafka | `learning/03-redpanda-kafka/` | producer works; `consumer_1_just_read_first_10.py` works; `consumer_2_just_test_broken_msg.py` works; `consumer_3_just_poll_and_buffer.py` works (part 3) |
-| 04 dbt silver/gold | `learning/04-dbt-silver-gold/` | not started; part 0 = local IaC planned |
+| 04A dbt only | `learning/04a-dbt-silver-gold/` | not started; dbt on a frozen copy of step 03 bronze |
+| 04B chain + local IaC | `learning/04b-pipeline-iac/` | not started; rebuild from scratch, IaC first, run by hand |
 | 05 Orchestration | `learning/05-orchestrazione/` | not started (stub); Dagster vs Airflow undecided |
 | 06 Fabric | `learning/06-fabric/` | not started (stub) |
 
 ## What exists in step 03
 
 - `docker-compose.yml`: Redpanda (`redpanda-0`, external address `localhost:19092`) + console (`http://localhost:8080`), volume `redpanda-0` keeps the log.
-- Topic `hsl.tram.positions` (1 partition, 7 days) with messages from offset 905 (older ones removed by retention, Q28).
+- Topic `hsl.tram.positions` (1 partition, 7 days). On 2026-12-03 LOG-START-OFFSET = 8193: retention removed the November messages (905-8192),
+  never written to bronze, so lost for good (live proof of the raw bronze decision).
 - Topic `hsl.tram.positions.dead` (1 partition, 30 days), created by hand.
 - `producer.py`: MQTT -> envelope `{"mqtt_topic", "received_at", "payload"}`, key = `operator/vehicle`,
   async `produce()`, `poll()` loop with counters, `flush(10)` at exit. Tested on the real setup: works.
@@ -34,8 +37,25 @@ Next concrete step: part 4 (write Parquet -> flush dead letters -> commit), theo
   500 rows / 60 s (only printed), WARNING on an empty window. No write, no DLQ, no commit; own group `debug-poll-buffer`.
   Tested by Luca 2026-11-19 (producer off): offsets 905-8192 = 14 batches of 500 + 1 of 288, 0 broken, then WARNING.
   One batch spanned 2026-11-18 14:33 and 2026-11-19 16:17 (two producer runs) -> part 4 must split a batch by partition folder.
-- `consumer.py`: name reserved for the complete consumer (parts 4-5). Until then each part is a numbered snapshot `consumer_N_just_*.py` (N = order of creation).
-- `step-03.md`, `step-03-questions.md` (Q1-Q29), `step-03-commands.md`, `threads.png` (three-thread diagram).
+- `consumer_4_just_write_and_commit.py` (part 4, 2026-11-20): write Parquet (atomic, one file per date/hour of
+  `received_at`) -> flush dead letters (original bytes + headers reason/source_*) -> sync commit. Stops without
+  committing on any failure. Own group `debug-write-commit`, own folder `data/bronze_part4/`.
+  First run by Luca 2026-12-03: batches of 500 written to `date=2026-12-03/hour=16/`, file names contiguous
+  (8693-9192, 9193-9692, ... 10693-11192), committed. Re-run: restarted from the bookmark (not from the oldest message), WARNING after 60 s.
+  `rpk group describe debug-write-commit`: CURRENT-OFFSET 11542 = LOG-END-OFFSET 11542, LAG 0, STATE Empty (no members, bookmark kept).
+- `consumer_5_just_clean_shutdown.py` (part 5, 2026-12-03): clean Ctrl+C (`close_shift`: last batch written, flushed,
+  committed; second Ctrl+C = stop, no commit) + explicit commit of the last HANDLED offset (`TopicPartition`, offset + 1).
+  Group `debug-clean-shutdown`, folder `data/bronze_part5/`. Tested by Luca 2026-12-03: Ctrl+C before the WARNING wrote the 349 rows in memory and committed;
+  re-run + Ctrl+C -> "nothing to write". Broken-message test (2026-12-03): `echo "questo non e JSON" | rpk topic produce`
+  -> offset 11542 "bad envelope -> dead letter", after 60 s "0 rows in 0 file(s), 1 dead letter(s), committed up to offset 11543".
+  `rpk topic consume hsl.tram.positions.dead -o -1 -n 1` shows the message. Broken-message test done.
+- Logging (Q32): `print()` until step 04B included; `logging` to stdout (structured logs) arrives in step 05 (decided 2026-12-03).
+- Consumers 2-5 mark new code with `NEW in part N` / `CHANGED in part N`; progression table in `step-03.md`.
+  Broken-message and bookmark commands in `step-03-commands.md` section 8.
+- `consumer.py` (2026-12-03): the complete consumer = `consumer_5` without markers, group `parquet-writer`, folder `data/bronze/`.
+  Run by Luca 2026-12-03: works, broken message 11542 handled again (a new group re-reads it, so `.dead` now holds a 2nd copy).
+  `rpk group describe parquet-writer`: CURRENT-OFFSET 11543 = LOG-END-OFFSET 11543, LAG 0, LOG-START 8193. Consumer done. The snapshots `consumer_N_just_*.py` stay (N = order of creation).
+- `step-03.md`, `step-03-questions.md` (Q1-Q32), `step-03-commands.md`, `threads.png` (three-thread diagram).
 - `messages.json`: export from the Redpanda console of 4 records of `__consumer_offsets`
   (group `debug-reader` joining/leaving, no commits). Committed in git; keep or delete: to decide.
 
@@ -75,13 +95,18 @@ Next concrete step: part 4 (write Parquet -> flush dead letters -> commit), theo
 - **4 copies of every event: confirmed real duplicates from HSL** (same MQTT topic, same `tsi`, interleaved
   with other trams; Q26). Cause on the HSL side unknown, outside our code. Bronze keeps them, silver dedups on `(oper, veh, tsi)`.
 - DLQ topic retention 30 days (dead letters are evidence and may be noticed late).
+- **Step 04 split in 04A + 04B** (2026-11-20): one new concept at a time (dbt alone on frozen data, then the chain
+  with IaC). Progression: by hand (03) -> dbt alone (04A) -> chain + IaC, run by hand (04B) -> automated (05).
+- Bronze in step 03 = plain Hive-partitioned Parquet (base of a data lake, read by dbt-duckdb with one glob).
+  Known limits: small files (compaction in step 05) and no table format; in Fabric/Databricks bronze becomes Delta (Q30).
+- Bronze file name = Kafka offsets `p0-o000000000905-o000000001404.parquet`, 12 digits (traceability; overlapping names show duplicates).
 
 ## Open problems
 
 - **Topic auto-creation is on** (`--mode dev-container` -> `auto_create_topics_enabled = true`): writing to a
   missing topic creates it silently with default settings. Always create topics by hand; scripts check at startup (Q29).
-- Redpanda TRIAL license expires around 2026-11-20 (warning printed by `rpk`). Probably harmless for one broker;
-  if Redpanda behaves strangely after that date, start from here.
+- Redpanda TRIAL license expired around 2026-11-20 (warning printed by `rpk`); on 2026-12-03 Redpanda still works.
+  If it behaves strangely, start from here.
 - `producer.py` has not been tested for failures yet (Redpanda stopped while running, etc.).
   The table in `step-03-commands.md` lists the tests.
 - `step-03.md` theory still describes the typed bronze in places (e.g. "write Parquet" with schema/partitioning
@@ -96,14 +121,13 @@ Next concrete step: part 4 (write Parquet -> flush dead letters -> commit), theo
 4. Failure tests: stop the consumer for a minute (lag grows then falls), kill it right after a write
    (do duplicates appear?), stop the producer (what is lost and why the log cannot help).
 5. Update `step-03.md` (hands-on part, status, raw bronze) and `step-03-questions.md`.
-6. **Start of step 04: local IaC.** Step 03 stays manual on purpose (learn by hand first, automate after).
-   Step 04 starts from scratch, as if nothing existed (no container, no volume, no topics), and rebuilds
-   everything with Docker + one setup for the whole local infrastructure (Redpanda up + both topics), so
-   step 04 can focus on dbt. Separate idempotent script, NOT inside `docker-compose.yml`, named
-   `local_iac_create_topics.sh` (name agreed; may grow to cover all local setup). A comment at the top
-   must say it is a local-only stand-in for real IaC (Terraform, Fabric deployment), not for the cloud.
-   Then `consumer.py`, `producer.py` and `step-03-commands.md` point to it instead of repeating the settings.
-7. Step 04: dbt-duckdb silver: parse the raw payload, typed contract, error table, dedup on `(oper, veh, tsi)`; then gold.
+6. **Step 04A, dbt only** (`learning/04a-dbt-silver-gold/`): no Docker, no Redpanda. Input = a frozen copy of
+   bronze Parquet files from step 03's `consumer.py` (with a few broken payloads on purpose). dbt-duckdb silver:
+   parse the raw payload, typed contract, error table, dedup on `(oper, veh, tsi)`; then gold.
+7. **Step 04B, the whole chain with local IaC** (`learning/04b-pipeline-iac/`): starts from scratch (no container,
+   no volume, no topics). Part 0 = Docker + `local_iac_create_topics.sh` (separate idempotent script, NOT inside
+   `docker-compose.yml`; comment at the top: local-only stand-in for real IaC such as Terraform / Fabric deployment,
+   not for the cloud). Part 1 = producer + consumer (copied from 03) + dbt project (copied from 04A), all run by hand.
 8. Step 05: Dagster vs Airflow decision, lag and freshness alerts, **DLQ alert** (notify when
    `hsl.tram.positions.dead` grows), compaction of small files.
 9. Step 06: Fabric (Eventstream accepts Kafka clients, so the producer code carries over).

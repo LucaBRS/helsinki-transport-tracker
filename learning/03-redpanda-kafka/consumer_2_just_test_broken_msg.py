@@ -11,6 +11,8 @@ purpose) and shows what the raw bronze check says about each one:
 The real consumer (poll loop, Parquet, dead letter topic, commit) is consumer.py.
 Tested by Luca on 2026-11-19: results as listed above.
 
+New code compared to consumer_1_just_read_first_10.py is marked with "NEW in part 2".
+
 Run:   uv run learning/03-redpanda-kafka/consumer_2_just_test_broken_msg.py
 Needs: Redpanda running and both topics created (part 1 check still runs first).
 """
@@ -19,7 +21,7 @@ import json
 import sys
 from datetime import datetime
 
-import pyarrow as pa
+import pyarrow as pa                    # NEW in part 2
 from confluent_kafka import Consumer
 
 
@@ -29,25 +31,25 @@ from confluent_kafka import Consumer
 
 KAFKA_BOOTSTRAP = "localhost:19092"     # external address of Redpanda (details in producer.py)
 SOURCE_TOPIC = "hsl.tram.positions"
-DEAD_TOPIC = "hsl.tram.positions.dead"
+DEAD_TOPIC = "hsl.tram.positions.dead"   # NEW in part 2
 
 # The bookmark belongs to this name: never change it by accident (new name = no bookmark).
-GROUP_ID = "parquet-writer"
+GROUP_ID = "parquet-writer"             # CHANGED in part 2 (only a test: never commits)
 
-# A batch is written when the first of these two limits is reached.
+# NEW in part 2 (used from part 3): a batch is written when the first of these two limits is reached.
 BATCH_MAX_MESSAGES = 500
 BATCH_MAX_SECONDS = 60
 
 # Topics this script needs. It only CHECKS that they exist: creating them (partitions,
 # retention) is a setup job, done once with the commands in step-03-commands.md.
-REQUIRED_TOPICS = [SOURCE_TOPIC, DEAD_TOPIC]
+REQUIRED_TOPICS = [SOURCE_TOPIC, DEAD_TOPIC]   # NEW in part 2
 
 # The bronze contract. Small on purpose: it describes the CONTAINER (where and when
 # the message arrived), not the content. The HSL payload stays one text column, so
 # a change in HSL's format can never make a message fail here. The full typed
 # contract (oper, veh, tst, spd, ...) lives in silver.
 # Declared by hand, never guessed from the data.
-BRONZE_SCHEMA = pa.schema(
+BRONZE_SCHEMA = pa.schema(              # NEW in part 2
     [
         pa.field("received_at", pa.timestamp("us", tz="UTC")),   # when the PRODUCER received it
         pa.field("mqtt_topic", pa.string()),                     # full MQTT topic (route, vehicle, ...)
@@ -60,7 +62,7 @@ BRONZE_SCHEMA = pa.schema(
 
 
 # ----------------------------------------------------------------------------
-# 2. Clients
+# 2. Clients  (CHANGED in part 2: the settings of part 1 moved into a function)
 # ----------------------------------------------------------------------------
 
 def create_consumer():
@@ -73,7 +75,7 @@ def create_consumer():
 
 
 # ----------------------------------------------------------------------------
-# 3. Startup check
+# 3. Startup check  [NEW in part 2]
 # ----------------------------------------------------------------------------
 
 def check_topics(consumer):
@@ -99,7 +101,7 @@ def check_topics(consumer):
 
 
 # ----------------------------------------------------------------------------
-# 4. Parsing: one Kafka message -> (row, None) if good, (None, reason) if broken
+# 4. Parsing: one Kafka message -> (row, None) if good, (None, reason) if broken  [NEW in part 2]
 # ----------------------------------------------------------------------------
 
 def parse_iso_utc(value):
@@ -143,7 +145,7 @@ def parse_message(value, key_bytes, partition, offset):
     return row, None
 
 
-# Hand-made values, most of them broken on purpose.
+# NEW in part 2 (test only): hand-made values, most of them broken on purpose.
 def make_envelope(received_at, payload):
     envelope = {"mqtt_topic": "/hfp/test", "received_at": received_at, "payload": payload}
     return json.dumps(envelope).encode("utf-8")

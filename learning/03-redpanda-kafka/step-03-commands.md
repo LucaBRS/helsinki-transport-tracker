@@ -86,3 +86,35 @@ docker logs redpanda-0 --tail 50        # last lines of the broker log
 docker exec -it redpanda-0 bash         # a shell inside the container (exit to leave)
 docker volume ls                        # the volume helsinki-redpanda_redpanda-0 should be there
 ```
+
+## 8. The consumer: bookmark, clean stop, broken message
+
+Run the consumer scripts from the project root, for example
+`uv run learning/03-redpanda-kafka/consumer_5_just_clean_shutdown.py`.
+
+```bash
+# the bookmark of a group, seen from Redpanda (CURRENT-OFFSET, LOG-END-OFFSET, LAG)
+docker exec redpanda-0 rpk group describe debug-write-commit
+
+# send ONE broken message by hand (not JSON, no key), entering by the "service door":
+#   echo ...         writes one line of text
+#   |                passes that line as input to the next command
+#   docker exec -i   runs a command INSIDE the container; -i keeps the input open, so the line gets in
+#   rpk topic produce  sends every input line as one message to the topic
+echo "questo non e JSON" | docker exec -i redpanda-0 rpk topic produce hsl.tram.positions
+
+# read the newest dead letter: original value untouched + headers reason / source_topic / source_partition / source_offset
+docker exec redpanda-0 rpk topic consume hsl.tram.positions.dead -o -1 -n 1
+```
+
+| Test | How | Expected |
+|---|---|---|
+| Bookmark | run `consumer_4` or `consumer_5`, Ctrl+C, run again | the second run starts after the last committed offset, not from the oldest message |
+| Clean stop (part 5) | Ctrl+C once while the buffer has rows | `closing the shift`, a last `batch done ... committed up to offset N`, `Shift closed cleanly.` |
+| Broken message | consumer running, then the `echo ... rpk topic produce` command above | `broken message at offset N - bad envelope -> dead letter`; at the next batch `1 dead letter(s)` |
+| Dead letter content | `rpk topic consume ... .dead -o -1 -n 1` | value `questo non e JSON`, headers with `reason = bad envelope` and the source offset N |
+
+Result on 2026-12-03 (`consumer_5`, producer off): the broken message got offset 11542, the consumer printed
+`broken message at offset 11542 - bad envelope -> dead letter`, then after 60 s
+`batch done: 0 rows in 0 file(s), 1 dead letter(s), committed up to offset 11543` (no Parquet file, but the bookmark
+moved on: a broken message does not block the queue). `rpk topic consume ... .dead` showed the message.

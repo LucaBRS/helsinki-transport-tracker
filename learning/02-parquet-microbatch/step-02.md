@@ -20,7 +20,7 @@ message → buffer → (500 messages or 60 s) → group by event hour → write 
 > From step 03 on, the project follows the real bronze/silver/gold structure. Bronze is **raw**:
 > it keeps the HSL payload as untouched text, partitions by `received_at` (arrival time), and has a small
 > schema that describes only the container. Parsing, the full typed contract and event-time handling move
-> to silver (step 04). The reason: Redpanda keeps messages for 7 days, after that bronze is the only copy,
+> to silver (step 04A). The reason: Redpanda keeps messages for 7 days, after that bronze is the only copy,
 > so bronze must keep everything. Details in `PROGRESS.md` (Decisions) and `step-03.md`.
 
 ## Theory
@@ -129,7 +129,7 @@ Two consequences:
 - **Bronze keeps everything, duplicates included.** Each event arrives 4 times (open question from
   step 01). Bronze, the raw layer, is a faithful record of what arrived, so we write all of them.
   If our deduplication has a bug we can still fix it, because the raw data is intact.
-  Deduplication happens later, in silver (dbt, step 04), with the key `(oper, veh, tsi)`.
+  Deduplication happens later, in silver (dbt, step 04A), with the key `(oper, veh, tsi)`.
 
 ### If writing a batch fails
 
@@ -263,7 +263,7 @@ Exercises:
 - **1 (folder tree):** done. 7 files in one folder, `date=2026-10-09/hour=17`. The hour is UTC, while my clock said 19:17.
 - **2 (schema):** done. Types match the contract; `stop` is `int64` in pyarrow (pandas shows `float64` because of the nulls). Only `stop` has nulls in the sample file.
 - **3 (row count):** done. 3105 rows in the files = 3105 in the log.
-- **4-7:** skipped for now. The duplicate count (4) is done in step 04, when dbt deduplicates.
+- **4-7:** skipped for now. The duplicate count (4) is done in step 04A, when dbt deduplicates.
 
 ## My notes
 
