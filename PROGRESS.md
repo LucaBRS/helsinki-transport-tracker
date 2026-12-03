@@ -5,8 +5,8 @@ Last updated: 2026-12-03.
 ## Where we are
 
 Step 03 in progress: producer works, consumer parts 1-5 written and tested by Luca (raw bronze design).
-Final `consumer.py` runs and its bookmark is correct (LAG 0). Next concrete step: the failure tests
-(next steps, point 4), with the producer on.
+Final `consumer.py` runs; failure test a (lag) done. Next concrete step: failure test b (crash after the write,
+before the commit: duplicates?).
 
 ## Steps
 
@@ -54,7 +54,9 @@ Final `consumer.py` runs and its bookmark is correct (LAG 0). Next concrete step
   Broken-message and bookmark commands in `step-03-commands.md` section 8.
 - `consumer.py` (2026-12-03): the complete consumer = `consumer_5` without markers, group `parquet-writer`, folder `data/bronze/`.
   Run by Luca 2026-12-03: works, broken message 11542 handled again (a new group re-reads it, so `.dead` now holds a 2nd copy).
-  `rpk group describe parquet-writer`: CURRENT-OFFSET 11543 = LOG-END-OFFSET 11543, LAG 0, LOG-START 8193. Consumer done. The snapshots `consumer_N_just_*.py` stay (N = order of creation).
+  `rpk group describe parquet-writer`: CURRENT-OFFSET 11543 = LOG-END-OFFSET 11543, LAG 0, LOG-START 8193. Consumer done.
+  Failure test a (2026-12-03): consumer off + producer on -> LAG grew (2466 after ~45 s, CURRENT-OFFSET fixed at 11543);
+  consumer on -> fast catch-up in batches of 500, then LAG oscillates 0-500 (commit once per batch, ~9 s at 55 msg/s). The snapshots `consumer_N_just_*.py` stay (N = order of creation).
 - `step-03.md`, `step-03-questions.md` (Q1-Q32), `step-03-commands.md`, `threads.png` (three-thread diagram).
 - `messages.json`: export from the Redpanda console of 4 records of `__consumer_offsets`
   (group `debug-reader` joining/leaving, no commits). Committed in git; keep or delete: to decide.

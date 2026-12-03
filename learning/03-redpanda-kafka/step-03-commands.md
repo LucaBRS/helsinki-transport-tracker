@@ -113,6 +113,7 @@ docker exec redpanda-0 rpk topic consume hsl.tram.positions.dead -o -1 -n 1
 | Clean stop (part 5) | Ctrl+C once while the buffer has rows | `closing the shift`, a last `batch done ... committed up to offset N`, `Shift closed cleanly.` |
 | Broken message | consumer running, then the `echo ... rpk topic produce` command above | `broken message at offset N - bad envelope -> dead letter`; at the next batch `1 dead letter(s)` |
 | Dead letter content | `rpk topic consume ... .dead -o -1 -n 1` | value `questo non e JSON`, headers with `reason = bad envelope` and the source offset N |
+| Lag (failure test a) | producer on, consumer off ~1 min, `rpk group describe parquet-writer`; then start `consumer.py` | consumer off: CURRENT-OFFSET fixed, LOG-END-OFFSET and LAG grow; consumer on: batches of 500 at once (catch-up), then LAG goes up and down between 0 and ~500 (commit once per batch) |
 
 Result on 2026-12-03 (`consumer_5`, producer off): the broken message got offset 11542, the consumer printed
 `broken message at offset 11542 - bad envelope -> dead letter`, then after 60 s
