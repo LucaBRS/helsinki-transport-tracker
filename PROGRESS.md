@@ -52,6 +52,8 @@ before the commit: duplicates?).
 - Logging (Q32): `print()` until step 04B included; `logging` to stdout (structured logs) arrives in step 05 (decided 2026-12-03).
 - Consumers 2-5 mark new code with `NEW in part N` / `CHANGED in part N`; progression table in `step-03.md`.
   Broken-message and bookmark commands in `step-03-commands.md` section 8.
+- `consumer_6_just_crash_after_write.py` (2026-12-03, failure test b): `consumer.py` + `--crash` = `os._exit(1)` right after the
+  first write, before flush and commit. Group `debug-crash`, folder `data/bronze_part6/`. Syntax checked only, NOT run yet.
 - `consumer.py` (2026-12-03): the complete consumer = `consumer_5` without markers, group `parquet-writer`, folder `data/bronze/`.
   Run by Luca 2026-12-03: works, broken message 11542 handled again (a new group re-reads it, so `.dead` now holds a 2nd copy).
   `rpk group describe parquet-writer`: CURRENT-OFFSET 11543 = LOG-END-OFFSET 11543, LAG 0, LOG-START 8193. Consumer done.

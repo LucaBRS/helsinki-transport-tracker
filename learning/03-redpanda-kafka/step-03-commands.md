@@ -114,6 +114,7 @@ docker exec redpanda-0 rpk topic consume hsl.tram.positions.dead -o -1 -n 1
 | Broken message | consumer running, then the `echo ... rpk topic produce` command above | `broken message at offset N - bad envelope -> dead letter`; at the next batch `1 dead letter(s)` |
 | Dead letter content | `rpk topic consume ... .dead -o -1 -n 1` | value `questo non e JSON`, headers with `reason = bad envelope` and the source offset N |
 | Lag (failure test a) | producer on, consumer off ~1 min, `rpk group describe parquet-writer`; then start `consumer.py` | consumer off: CURRENT-OFFSET fixed, LOG-END-OFFSET and LAG grow; consumer on: batches of 500 at once (catch-up), then LAG goes up and down between 0 and ~500 (commit once per batch) |
+| Crash after write (failure test b) | `uv run learning/03-redpanda-kafka/consumer_6_just_crash_after_write.py --crash`, then the same command without `--crash` | run 1 writes one file and dies without commit; run 2 reads the same offsets again: same offsets + same `received_at` -> same folder and same file name -> the file is overwritten (no duplicate). A duplicate appears only if the batch boundaries differ between the two runs (overlapping file names) |
 
 Result on 2026-12-03 (`consumer_5`, producer off): the broken message got offset 11542, the consumer printed
 `broken message at offset 11542 - bad envelope -> dead letter`, then after 60 s
