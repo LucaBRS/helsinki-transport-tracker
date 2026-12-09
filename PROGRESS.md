@@ -1,12 +1,36 @@
 # PROGRESS
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-09.
 
 ## Where we are
 
-Step 03 in progress: producer works, consumer parts 1-5 written and tested by Luca (raw bronze design).
-Final `consumer.py` runs; failure test a (lag) done. Next concrete step: failure test b (crash after the write,
-before the commit: duplicates?).
+Branch `wim` (write-it-myself), started 2026-12-04. All AI-written code was removed (commit cd5755f); the full
+reference version lives on branch `learning_steps` (read it with `git show learning_steps:<path>`).
+Luca rewrites every component himself, following the ladder in `CLAUDE.md`; Claude teaches and reviews only.
+Everything below "Steps" describes the `learning_steps` version: it is the design to rebuild, not code on this branch.
+Next concrete step: start the session by rewriting the explore script from an empty file (the 3 bug fixes were
+given by Claude). The file is now `explore-hsl.py` (still a hyphen: not importable, use `explore_hsl.py`).
+Still open from the review: reason code check before subscribe, unused constants and `ENDPOINT`, lying comments,
+replace the `print(client)` / `print(userdata)` lines with `dir(msg)`, then decode the payload (bytes -> JSON -> dict).
+Learned 2026-12-09: topic levels in a real message; `tst` = vehicle time ISO 8601 UTC with ms, `tsi` = same instant
+as Unix seconds. Open question for Luca: which fields identify "the same event" repeated (the 4 copies)?
+Moving to a new computer (2026-12-09): conversation transcript + memory copied to a transfer folder (see Housekeeping).
+
+## Ladder (branch `wim`)
+
+| Component | Rung reached | Code |
+|---|---|---|
+| `explore_hsl.py` | 4 in progress (Luca chose the empty file directly) | written by Luca, except 3 bug fixes **given by Claude, to rewrite** (SOLUZIONE 2026-12-09): leading `/` in the topic, `on_connect` 5 parameters, `tram` level in the topic list. **Works** 2026-12-09: tram messages received |
+| `producer.py` | 0 | - |
+| `parse_message` | 0 | - |
+| `file_name` | 0 | - |
+| `group_by_partition` | 0 | - |
+| `finish_batch` | 0 | - |
+| full consumer loop | 0 | - |
+| step 04A dbt models | 0 | - |
+
+Rungs: 1 explain, 2 fill the gaps, 3 comments first, 4 empty file, 5 variant. Tests in `tests/` (none yet).
+Not in the component list yet: `docker-compose.yml` (also removed in cd5755f): to decide whether Luca rewrites it or restores it.
 
 ## Steps
 
@@ -143,3 +167,5 @@ before the commit: duplicates?).
 - The root `README.md` is not updated yet on purpose; only `learning/learning_readme.md` is current.
 - `learning/.gitignore` ignores `**/data/`, `**/samples/`, `**/failed/`, `*.jsonl`, `*.parquet`, `*.tmp`, `__pycache__/`.
   The root `.gitignore` is the standard Python template.
+- Computer transfer (2026-12-09): Claude Code conversation (`.jsonl`) and memory files copied to
+  `C:/Users/Luca/Desktop/claude-transfer/`, with `README.md` explaining where to put them on the new PC.
