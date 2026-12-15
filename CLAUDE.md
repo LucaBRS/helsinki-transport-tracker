@@ -111,11 +111,14 @@ always write yourself.
 
 ## Environment
 
-- Windows, **Git Bash**, `uv` for Python (`uv add`, `uv run`). Paths with `/`; create files with
-  `touch` (not `type nul`).
-- Docker Desktop must be running for Redpanda: `docker compose up -d` in `learning/03-redpanda-kafka`.
+- I work on two machines: **Windows with Git Bash** or **Linux with bash**. Check the platform at the start
+  of a session and give commands for that one. Sync between them only through GitHub (pull at the start, push at the end).
+- Same commands on both: `uv` for Python (`uv add`, `uv run`), paths with `/`, create files with `touch`
+  (not `type nul`).
+- Redpanda: `docker compose up -d` in `learning/03-redpanda-kafka` (Windows: Docker Desktop must be running;
+  Linux: Docker Engine + Compose plugin).
 - Run scripts from the project root, for example `uv run learning/03-redpanda-kafka/producer.py`.
-- HSL MQTT: `mqtt.hsl.fi`, port **1883, no TLS** (port 8883 fails here with CERTIFICATE_VERIFY_FAILED).
+- HSL MQTT: `mqtt.hsl.fi`, port **1883, no TLS** (port 8883 failed on Windows with CERTIFICATE_VERIFY_FAILED).
 - Use paho-mqtt 2.x with `CallbackAPIVersion.VERSION2`.
 
 ## Project facts worth remembering
