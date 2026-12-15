@@ -1,6 +1,9 @@
+import logging
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 
+ligging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+log = logging.getLogger(__name__)
 HOST = "mqtt.hsl.fi"
 PORT = 1883
 PREFIX = "hfp"
@@ -26,17 +29,18 @@ TOPIC = "/"+"/".join(TOPIC_LIST)
 
 def on_connect(client, userdata, flags, reason_code, properties):
 
-    print("Connected with result code " + str(reason_code))
+    log.info("Connected with result code " + str(reason_code))
 
     client.subscribe(TOPIC)
 
 
 def on_message(client, userdata, msg):
 
-    print(msg.topic + " " + str(msg.payload))
+    log.info(msg.topic + " " + str(msg.payload))
 
 
 mqttc = mqtt.Client(CallbackAPIVersion.VERSION2)
+# mqttc.enable_logger()
 mqttc.on_connect = on_connect
 mqttc.on_message = on_message
 

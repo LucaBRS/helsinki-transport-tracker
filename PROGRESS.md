@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-10.
 
 ## Where we are
 
@@ -8,19 +8,18 @@ Branch `wim` (write-it-myself), started 2026-12-04. All AI-written code was remo
 reference version lives on branch `learning_steps` (read it with `git show learning_steps:<path>`).
 Luca rewrites every component himself, following the ladder in `CLAUDE.md`; Claude teaches and reviews only.
 Everything below "Steps" describes the `learning_steps` version: it is the design to rebuild, not code on this branch.
-Next concrete step: start the session by rewriting the explore script from an empty file (the 3 bug fixes were
-given by Claude). The file is now `explore-hsl.py` (still a hyphen: not importable, use `explore_hsl.py`).
+Next concrete step: finish the open review points of the explore script (no rewrite from scratch: Luca's decision,
+2026-12-10, the 3 SOLUZIONE fixes were explained: leading `/` = empty first topic level, `on_connect` parameters). The file is now `explore-hsl.py` (still a hyphen: not importable, use `explore_hsl.py`).
 Still open from the review: reason code check before subscribe, unused constants and `ENDPOINT`, lying comments,
 replace the `print(client)` / `print(userdata)` lines with `dir(msg)`, then decode the payload (bytes -> JSON -> dict).
 Learned 2026-12-09: topic levels in a real message; `tst` = vehicle time ISO 8601 UTC with ms, `tsi` = same instant
 as Unix seconds. Open question for Luca: which fields identify "the same event" repeated (the 4 copies)?
-Moving to a new computer (2026-12-09): conversation transcript + memory copied to a transfer folder (see Housekeeping).
 
 ## Ladder (branch `wim`)
 
 | Component | Rung reached | Code |
 |---|---|---|
-| `explore_hsl.py` | 4 in progress (Luca chose the empty file directly) | written by Luca, except 3 bug fixes **given by Claude, to rewrite** (SOLUZIONE 2026-12-09): leading `/` in the topic, `on_connect` 5 parameters, `tram` level in the topic list. **Works** 2026-12-09: tram messages received |
+| `explore_hsl.py` | 4 in progress (Luca chose the empty file directly) | written by Luca, except 3 bug fixes given by Claude (SOLUZIONE 2026-12-09); Luca decided 2026-12-10 NOT to rewrite the file, the fixes were explained instead: leading `/` in the topic, `on_connect` 5 parameters, `tram` level in the topic list. **Works** 2026-12-09: tram messages received |
 | `producer.py` | 0 | - |
 | `parse_message` | 0 | - |
 | `file_name` | 0 | - |
@@ -73,7 +72,8 @@ Not in the component list yet: `docker-compose.yml` (also removed in cd5755f): t
   re-run + Ctrl+C -> "nothing to write". Broken-message test (2026-12-03): `echo "questo non e JSON" | rpk topic produce`
   -> offset 11542 "bad envelope -> dead letter", after 60 s "0 rows in 0 file(s), 1 dead letter(s), committed up to offset 11543".
   `rpk topic consume hsl.tram.positions.dead -o -1 -n 1` shows the message. Broken-message test done.
-- Logging (Q32): `print()` until step 04B included; `logging` to stdout (structured logs) arrives in step 05 (decided 2026-12-03).
+- Logging (Q32): on branch `wim` Luca uses the `logging` module from step 01 on (decided 2026-12-10, replaces "print() until 04B");
+  structured logs (JSON) and alerts still in step 05.
 - Consumers 2-5 mark new code with `NEW in part N` / `CHANGED in part N`; progression table in `step-03.md`.
   Broken-message and bookmark commands in `step-03-commands.md` section 8.
 - `consumer_6_just_crash_after_write.py` (2026-12-03, failure test b): `consumer.py` + `--crash` = `os._exit(1)` right after the
@@ -167,5 +167,5 @@ Not in the component list yet: `docker-compose.yml` (also removed in cd5755f): t
 - The root `README.md` is not updated yet on purpose; only `learning/learning_readme.md` is current.
 - `learning/.gitignore` ignores `**/data/`, `**/samples/`, `**/failed/`, `*.jsonl`, `*.parquet`, `*.tmp`, `__pycache__/`.
   The root `.gitignore` is the standard Python template.
-- Computer transfer (2026-12-09): Claude Code conversation (`.jsonl`) and memory files copied to
-  `C:/Users/Luca/Desktop/claude-transfer/`, with `README.md` explaining where to put them on the new PC.
+- Computer transfer done 2026-12-10: project, Claude conversation and memory now on the new PC
+  (`C:/Users/LucaBarsottini/Code/helsinki-transport-tracker`).
